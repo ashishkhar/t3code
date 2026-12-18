@@ -416,6 +416,14 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   }));
 }
 
+function isGenericDriverName(
+  name: string | null | undefined,
+  driver: ServerProvider["driver"],
+): boolean {
+  const defaultName = PROVIDER_DISPLAY_NAMES[driver];
+  return Boolean(name && defaultName && name.toLowerCase() === defaultName.toLowerCase());
+}
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
@@ -462,18 +470,20 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     ];
     const winner = fresher ? next : previous;
     const creditSource = creditSources.get(key);
-    // A hub e-mail names the account better than the driver's default instance name.
-    const hubEmail = [previous, next].some(
-      (account) => account.environments.length === 0 && account.email,
-    );
-    const displayName = previous.displayName ?? next.displayName;
+    const customDisplayName = (account: LimitAccount) =>
+      account.displayName && !isGenericDriverName(account.displayName, account.driver)
+        ? account.displayName
+        : null;
+    const displayName =
+      customDisplayName(previous) ??
+      customDisplayName(next) ??
+      previous.displayName ??
+      next.displayName;
+    const hasEmail = Boolean(previous.email || next.email);
     accounts.set(key, {
       ...previous,
       displayName:
-        hubEmail &&
-        displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
-          ? null
-          : displayName,
+        hasEmail && isGenericDriverName(displayName, previous.driver) ? null : displayName,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,
@@ -494,10 +504,14 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const label = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
+      const rawDisplayName = provider.displayName?.trim() || null;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
-        displayName: provider.displayName?.trim() || null,
+        displayName:
+          provider.auth.email && isGenericDriverName(rawDisplayName, provider.driver)
+            ? null
+            : rawDisplayName,
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,

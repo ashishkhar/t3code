@@ -453,6 +453,47 @@ describe("pools", () => {
     expect(account?.redeem).toEqual({ environmentId: "env-b", input: { instanceId: "codex" } });
   });
 
+  it("prefers a custom displayName over the generic driver name and strips generic names when email is known", () => {
+    const serverDefault = provider({
+      instanceId: ProviderInstanceId.make("codex"),
+      displayName: "Codex",
+      auth: { status: "authenticated", email: "c4@example.com", workspaceId: "ws-4" },
+      usageLimits: { checkedAt, windows: [window] },
+    });
+    const macCustom = provider({
+      instanceId: ProviderInstanceId.make("codex-4"),
+      displayName: "Codex 4",
+      auth: { status: "authenticated", email: "c4@example.com", workspaceId: "ws-4" },
+      usageLimits: { checkedAt, windows: [window] },
+    });
+    const genericOnly = provider({
+      instanceId: ProviderInstanceId.make("codex-generic"),
+      displayName: "Codex",
+      auth: { status: "authenticated", email: "other@example.com", workspaceId: "ws-other" },
+      usageLimits: { checkedAt, windows: [window] },
+    });
+    const input = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "srv985772" } },
+          serverConfig: { providers: [serverDefault, genericOnly] },
+        },
+      ],
+      [
+        EnvironmentId.make("env-b"),
+        { entry: { target: { label: "ash-mac" } }, serverConfig: { providers: [macCustom] } },
+      ],
+    ]);
+    const accounts = collectLimitAccounts(input);
+    expect(accounts.find((account) => account.email === "c4@example.com")?.displayName).toBe(
+      "Codex 4",
+    );
+    expect(
+      accounts.find((account) => account.email === "other@example.com")?.displayName,
+    ).toBeNull();
+  });
+
   it("keeps one email in two workspaces apart while merging each workspace's duplicates", () => {
     const login = (instanceId: string, workspaceId: string, usedPercent: number) =>
       provider({
